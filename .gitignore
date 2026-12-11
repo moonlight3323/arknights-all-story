@@ -1,0 +1,24 @@
+# ---- 构建产物（含游戏文本衍生数据，勿上传）----
+data/
+corpus.json
+operators.json
+terra.json
+
+# references 下由 build 脚本自动生成的索引（仅 05-剧情脉络速览.md 是手写文档，随仓库分发）
+references/01-主线时间线.md
+references/02-活动与支线索引.md
+references/03-角色索引.md
+references/04-全文件清单.md
+references/06-干员档案索引.md
+references/07-干员统计速查.md
+references/08-泰拉年表速览.md
+references/09-泰拉大典条目索引.md
+
+# ---- Python ----
+__pycache__/
+*.pyc
+.venv/
+
+# ---- 系统 ----
+.DS_Store
+Thumbs.db
