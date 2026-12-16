@@ -1,4 +1,4 @@
-# arknights-all-story
+﻿# arknights-all-story
 
 [中文](#中文) · [English](#english)
 
@@ -18,7 +18,7 @@
 ### 安装
 
 ```bash
-git clone https://github.com/<you>/arknights-all-story.git
+git clone https://github.com/moonlight3323/arknights-all-story.git
 cd arknights-all-story
 python scripts/install.py            # 交互式选安装位置（dsh / claude / codex / project / 自定义）
 ```
