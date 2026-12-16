@@ -1,4 +1,4 @@
-﻿# arknights-all-story
+# arknights-all-story
 
 [中文](#中文) · [English](#english)
 
