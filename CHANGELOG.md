@@ -1,5 +1,23 @@
 # 更新日志
 
+## v1.3.0 (2026-12-16)
+
+**开箱即用**——不再需要自己准备语料或构建索引。
+
+- 内置语料包 `corpora.zip`（剧情 1767 篇 + 干员档案 473 名 + 泰拉大典 237 条，约 18 MB）
+  - 首次调用 `ark_lookup.py` 自动解压到 `corpora/`（skill 目录不可写则落到 `~/.cache/arknights-all-story/`）
+  - 查询优先级：`--root` > 环境变量 > 内置 `corpora/` > 索引记录路径 > 本机扫描
+- 预构建索引随包分发（`data/` 7 个文件 + `references/` 9 份），安装即查
+- 语料路径记录改为可迁移：语料在 skill 内时存相对路径
+- **台词解析兼容两种语料格式**：
+  - 新版 `阿米娅：台词`（全角冒号）
+  - 旧版 `"阿米娅"：台词`（半角冒号 + 引号）
+  - `【选项】/【分支】/【…】` 不再被误当说话人（此前角色索引第一名是「分支」）
+  - 旧语料文件名无 `(代号)` 时，从标题推断关卡代号（`IS-1 雨落无声` → `IS-1`），skeleton 关卡序列不再全是 `?`
+- 修复 `skeleton.py` 中说话人变量覆盖篇章名导致的输出标题错误
+- 修复 `install.py` 排除 `docs/` 造成的 `docs/DATA.md` 死链；默认安装改为完整（`--minimal` 退回只装代码）
+- 修复 `install.py --auto-build` 把索引构建到仓库源目录而非安装目录的问题
+
 ## v1.2.0 (2026-12-10)
 
 - 新增泰拉大典语料：`wiki / wikis / wikisearch / timeline` 四条命令，覆盖地理/组织/角色/百科与 900+ 事件的官方年表
@@ -8,8 +26,7 @@
 - 干员语音解析修复（443 名干员的语音可检索）
 - 档案 `【】` 字段解析修复（出身地/种族/生日不再丢失）
 - 新增安装器 `install.py`（dsh/claude/codex/project/自定义目标 + `--auto-build` 自动探测语料构建）
-- 面向 GitHub 发布：README / LICENSE（MIT + 游戏内容免责）/ .gitignore / docs/DATA.md；构建产物不再入库
-- `validate_skill.py` 区分「未构建」与「索引腐坏」：全新 clone 直接运行给出构建指引并返回 2，不再刷出 10 项 FAIL；生成类 references（含 07）只在已构建时才要求存在
+- 面向 GitHub 发布：README / LICENSE（MIT + 游戏内容免责）/ .gitignore / docs/DATA.md
 
 ## v1.1.0 (2026-12-10)
 

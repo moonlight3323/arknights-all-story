@@ -28,8 +28,40 @@ import re
 import sys
 import collections
 
-SPEECH = re.compile(r"^([^：:【】\n]{1,26})：(.*)$")
+SPEECH = re.compile(
+    r'^(?:"([^"\n]{1,26})"|“([^”\n]{1,26})”|([^：:【】"“\n]{1,26}))\s*[：:]\s*(.*)$')
+# 【选项】/【分支】/【...】、纯符号行不是说话人
+META_NAME = re.compile(r"^(【.*?】|\[.*?\]|—+$|…+$|·+$)")
 SCENE = re.compile(r"^—\s*(.+?)\s*—$")
+
+
+def parse_speech(line):
+    """解析台词行，兼容两种语料格式：
+        新：阿米娅：台词          （全角冒号）
+        旧："阿米娅"：台词         （半角冒号 + 引号）
+    返回 (说话人, 台词)；不是台词行返回 None。
+    """
+    s = line.strip()
+    if not s or s.startswith("#"):
+        return None
+    m = SPEECH.match(s)
+    if not m:
+        return None
+    name = (m.group(1) or m.group(2) or m.group(3) or "").strip()
+    text = (m.group(4) or "").strip()
+    if not name or META_NAME.match(name):
+        return None
+    return name, text
+
+
+def code_of(base, disp):
+    """关卡代号：优先取文件名括号内容；旧语料无括号时从标题推断，避免整列空白。"""
+    m = re.search(r"\(([^()]+)\)", base)
+    if m:
+        return m.group(1).replace("_", "/")
+    # 旧语料文件名无括号：取标题首个 token 当代号（IS-1 / CW-ST-1 / 0-1 / 17-18 …）
+    m = re.match(r"^([A-Za-z0-9]+(?:[-–][A-Za-z0-9]+)*(?:·[A-Za-z0-9]+)?)", disp)
+    return m.group(1) if m else ""
 NUM = re.compile(r"^(\d+)\s+(.*)$")
 # 语料目录名带"更新至XXX"版本号，每次游戏更新都会改名，因此按前缀自动发现
 CORPUS_GLOBS = [
@@ -70,55 +102,113 @@ def _discover(prefix, env_key):
     return sorted(set(found), key=mtime, reverse=True)
 
 
-def find_root(cli_root=None):
+# ---------------- 内置语料（开箱即用）----------------
+# 发布包把三套语料打进 corpora.zip，首次调用自动解压，使用者无需任何额外操作。
+BUNDLE_DIR = "corpora"
+BUNDLE_ZIP = "corpora.zip"
+CACHE_NAME = "arknights-all-story"
+_bundle = {"tried": False, "root": None}
+
+
+def _bundle_root():
+    """返回内置 corpora/ 目录；只有 corpora.zip 时先解压（skill 目录不可写则落到用户缓存）。"""
+    if _bundle["tried"]:
+        return _bundle["root"]
+    _bundle["tried"] = True
+
+    cand = os.path.join(here(), BUNDLE_DIR)
+    if not os.path.isdir(cand):
+        z = os.path.join(here(), BUNDLE_ZIP)
+        if os.path.isfile(z):
+            import zipfile
+            for base in (here(), os.path.join(os.path.expanduser("~"), ".cache", CACHE_NAME)):
+                try:
+                    os.makedirs(base, exist_ok=True)
+                    with zipfile.ZipFile(z) as zf:
+                        zf.extractall(base)
+                except Exception:
+                    continue
+                for probe in (os.path.join(base, BUNDLE_DIR), base):
+                    if os.path.isdir(probe) and any(
+                            d.startswith(CORPUS_PREFIX) or d.startswith(OP_PREFIX)
+                            or d.startswith(TERRA_PREFIX) for d in os.listdir(probe)):
+                        cand = probe
+                        print("首次使用：已解压内置语料 -> %s" % probe)
+                        break
+                if os.path.isdir(cand):
+                    break
+    _bundle["root"] = cand if os.path.isdir(cand) else None
+    return _bundle["root"]
+
+
+def _bundled_dir(prefix):
+    """内置语料里匹配前缀的子目录（可能多个，取最新）。"""
+    b = _bundle_root()
+    if not b:
+        return []
+    try:
+        subs = [os.path.join(b, d) for d in os.listdir(b) if d.startswith(prefix)]
+    except OSError:
+        return []
+    subs = [p for p in subs if os.path.isdir(p) and not p.endswith("__MACOSX")]
+
+    def mtime(p):
+        try:
+            return os.path.getmtime(p)
+        except OSError:
+            return 0
+
+    return sorted(subs, key=mtime, reverse=True)
+
+
+def _resolve_recorded(p):
+    """build 脚本记录的 root：绝对路径，或相对 skill 目录的相对路径。"""
+    if not p:
+        return None
+    if os.path.isabs(p):
+        return p if os.path.isdir(p) else None
+    cand = os.path.join(here(), p)
+    return cand if os.path.isdir(cand) else None
+
+
+def _pick_root(cli_root, record_file, prefix, env_key, label, opt):
     cands = []
     if cli_root:
         cands.append(cli_root)
-    cj = os.path.join(here(), "corpus.json")
-    if os.path.isfile(cj):
+    if os.environ.get(env_key):
+        cands.append(os.environ[env_key])
+    cands += _bundled_dir(prefix)                    # ① 内置语料优先
+    rf = os.path.join(here(), record_file)
+    if os.path.isfile(rf):
         try:
-            cands.append(json.load(open(cj, encoding="utf-8")).get("root", ""))
+            cands.append(_resolve_recorded(json.load(open(rf, encoding="utf-8")).get("root", "")))
         except Exception:
             pass
-    cands += _discover(CORPUS_PREFIX, "ARK_LORE_ROOT")
+    cands += _discover(prefix, env_key)              # ② 本机其它位置
     seen, ordered = set(), []
     for c in cands:
         if c and c not in seen:
             seen.add(c)
             ordered.append(c)
     for c in ordered:
-        if os.path.isdir(c):
+        if c and os.path.isdir(c):
             return os.path.abspath(c)
     sys.stderr.write(
-        "找不到剧情语料目录。请用 --root 指定，或设置环境变量 ARK_LORE_ROOT。\n尝试过：\n  " +
-        "\n  ".join(ordered) + "\n")
+        "找不到%s。已尝试：\n  %s\n"
+        "若用源码方式安装，把语料放进 <skill>/%s/ 即可（或用 %s 指定、或设环境变量 %s）。\n"
+        % (label, "\n  ".join(str(c) for c in ordered) or "（无候选）", BUNDLE_DIR, opt, env_key))
     sys.exit(2)
+
+
+def find_root(cli_root=None):
+    return _pick_root(cli_root, "corpus.json", CORPUS_PREFIX, "ARK_LORE_ROOT",
+                      "剧情语料目录", "--root")
 
 
 def find_op_root(cli_root=None):
     """定位干员档案目录。"""
-    cands = []
-    if cli_root:
-        cands.append(cli_root)
-    oj = os.path.join(here(), "operators.json")
-    if os.path.isfile(oj):
-        try:
-            cands.append(json.load(open(oj, encoding="utf-8")).get("root", ""))
-        except Exception:
-            pass
-    cands += _discover(OP_PREFIX, "ARK_OP_ROOT")
-    seen, ordered = set(), []
-    for c in cands:
-        if c and c not in seen:
-            seen.add(c)
-            ordered.append(c)
-    for c in ordered:
-        if os.path.isdir(c):
-            return os.path.abspath(c)
-    sys.stderr.write(
-        "找不到干员档案目录。请用 --op-root 指定，或设置环境变量 ARK_OP_ROOT。\n尝试过：\n  " +
-        "\n  ".join(ordered) + "\n")
-    sys.exit(2)
+    return _pick_root(cli_root, "operators.json", OP_PREFIX, "ARK_OP_ROOT",
+                      "干员档案目录", "--op-root")
 
 
 def load_operators(root=None):
@@ -293,8 +383,7 @@ def index(root):
         base = os.path.basename(p)[:-4]
         m = re.match(r"^\d+\s+(.*)$", base)
         disp = m.group(1) if m else base
-        cm = re.search(r"\(([^()]+)\)$", disp)
-        code = cm.group(1).replace("_", "/") if cm else ""
+        code = code_of(base, disp)
         idx[rel] = {"rel": rel, "path": p, "group": group, "chapter": chapter,
                     "arc": arc, "file": disp, "code": code, "key": key_of(rel)}
     return idx
@@ -520,12 +609,12 @@ def cmd_who(args):
             continue
         c = 0
         for i, l in enumerate(lines, 1):
-            m = SPEECH.match(l.strip())
-            if m and m.group(1).strip() == name:
+            sp = parse_speech(l)
+            if sp and sp[0] == name:
                 c += 1
                 total += 1
                 if len(quotes) < args.quotes:
-                    q = m.group(2).strip()
+                    q = sp[1]
                     if q and q != "……":
                         quotes.append("%s:%d  %s：%s" % (rel, i, name, q[:120]))
         if c:

@@ -15,10 +15,50 @@ import collections
 
 HDR = re.compile(r"^#\s*(来源|抓取)\s*(.*)$")
 HDR_PATH = re.compile(r"^#\s*(\S+?)\s*/\s*(.+)$")
-SPEECH = re.compile(r"^([^：:【】\n]{1,26})：(.*)$")
-SCENE = re.compile(r"^—\s*(.+?)\s*—$")
+# 兼容两种语料台词格式：
+#   新：阿米娅：台词      （全角冒号）
+#   旧："阿米娅"：台词     （半角冒号 + 引号）
+SPEECH = re.compile(
+    r'^(?:"([^"\n]{1,26})"|“([^”\n]{1,26})”|([^：:【】"“\n]{1,26}))\s*[：:]\s*(.*)$')
+META_NAME = re.compile(r"^(【.*?】|\[.*?\]|—+$|…+$|·+$)")
 META = re.compile(r"^(【选项】|【分支】|【.*?】)")
+SCENE = re.compile(r"^—\s*(.+?)\s*—$")
 LOC = re.compile(r"^(.{2,30}?(?:地区|城内|号|站|塔|舰|村|谷|城|区|带|原|海|林|山)[，,].*)$")
+
+
+def store_root(root, skill):
+    """如果语料在 skill 目录内，则记录相对路径（便于整个 skill 文件夹搬迁）。"""
+    try:
+        rel = os.path.relpath(root, skill).replace("\\", "/")
+        if not rel.startswith(".."):
+            return rel
+    except ValueError:
+        pass
+    return root
+
+
+def parse_speech(line):
+    """返回 (说话人, 台词)；非台词行或元信息行返回 None。"""
+    s = line.strip()
+    if not s or s.startswith("#"):
+        return None
+    m = SPEECH.match(s)
+    if not m:
+        return None
+    name = (m.group(1) or m.group(2) or m.group(3) or "").strip()
+    text = (m.group(4) or "").strip()
+    if not name or META_NAME.match(name):
+        return None
+    return name, text
+
+
+def code_of(base, disp):
+    """关卡代号：优先文件名括号；旧语料无括号时从标题推断。"""
+    m = re.search(r"\(([^()]+)\)", base)
+    if m:
+        return m.group(1).replace("_", "/")
+    m = re.match(r"^([A-Za-z0-9]+(?:[-–][A-Za-z0-9]+)*(?:·[A-Za-z0-9]+)?)", disp)
+    return m.group(1) if m else ""
 
 # 主线/活动的自然顺序由目录名前缀编号决定
 NUM = re.compile(r"^(\d+)\s+(.*)$")
@@ -41,10 +81,7 @@ def parse_file(path, root):
     # 去掉 001 前缀
     m = re.match(r"^\d+\s+(.*)$", title)
     disp = m.group(1) if m else title
-    code = ""
-    cm = re.search(r"\(([^()]+)\)\.txt$", os.path.basename(path))
-    if cm:
-        code = cm.group(1).replace("_", "/")
+    code = code_of(os.path.splitext(os.path.basename(path))[0], disp)
     src = grab = ""
     speakers = collections.Counter()
     scenes = []
@@ -62,11 +99,9 @@ def parse_file(path, root):
                     grab = hm.group(2).strip()
             continue
         nlines += 1
-        sm = SPEECH.match(s)
-        if sm:
-            sp = sm.group(1).strip()
-            if not META.match(s):
-                speakers[sp] += 1
+        sp = parse_speech(s)
+        if sp:
+            speakers[sp[0]] += 1
             continue
         sc = SCENE.match(s)
         if sc:
@@ -107,7 +142,7 @@ def main():
     m = re.search(r"[—-]更新至(.+)$", base)
     version = m.group(1) if m else base
     with open(os.path.join(skill, "corpus.json"), "w", encoding="utf-8") as f:
-        json.dump({"root": root, "version": version, "files": len(entries),
+        json.dump({"root": store_root(root, skill), "version": version, "files": len(entries),
                    "chars": sum(e["chars"] for e in entries),
                    "built": __import__("datetime").datetime.now().isoformat(timespec="seconds")},
                   f, ensure_ascii=False, indent=1)

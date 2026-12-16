@@ -12,16 +12,15 @@ furnished to do so, subject to the following conditions:
 The above copyright notice and this permission notice shall be included in all
 copies or substantial portions of the Software.
 
-ADDITIONAL TERMS — GAME CONTENT DISCLAIMER
+ADDITIONAL TERMS — GAME CONTENT NOTICE
 
-This repository contains NO Arknights game text, operator record text, or
-PRTS wiki scraped data. Users generate indexes ("data/" and most of
-"references/") locally from their own corpora. Such generated artifacts, as
-well as the underlying game content, are NOT covered by this license and must
-not be redistributed.
-
-Arknights (明日方舟) is © Hypergryph / Yostar. PRTS wiki content is subject to
-the wiki's own terms.
+This repository's code and documentation are licensed under the MIT License above.
+The bundled corpora (corpora.zip: story scripts, operator records, Terra lore and
+chronology) are scraped from PRTS wiki and are the property of their respective
+rights holders. Arknights (明日方舟) is © Hypergryph / Yostar. Those files are
+NOT covered by the MIT License and are included for personal, non-commercial
+fan-work reference only. If you redistribute or reuse them, you are responsible
+for complying with the rights holders' and PRTS wiki's terms.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,

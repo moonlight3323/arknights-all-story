@@ -11,7 +11,8 @@ import re
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from ark_lookup import index, full_arc, strip_hdr, read_lines, find_root, SPEECH, SCENE  # noqa
+from ark_lookup import (index, full_arc, strip_hdr, read_lines, find_root,
+                        SPEECH, META_NAME, SCENE, code_of)  # noqa
 
 LOC = re.compile(r"^([^：]{2,32})$")
 PLACE_HINT = ("地区", "城内", "外", "站", "塔", "舰", "村", "谷", "城", "区", "带", "原", "海", "林", "山", "府", "厅", "室", "甲板", "走廊")
@@ -48,7 +49,9 @@ def main():
                     continue
                 m = SPEECH.match(s)
                 if m:
-                    sp[m.group(1).strip()] += 1
+                    spk = (m.group(1) or m.group(2) or m.group(3) or "").strip()
+                    if spk and not META_NAME.match(spk):
+                        sp[spk] += 1
                     continue
                 if SCENE.match(s):
                     places.append("〔" + SCENE.match(s).group(1) + "〕")

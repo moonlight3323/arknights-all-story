@@ -23,6 +23,17 @@ SRC = re.compile(r"^出处[:：]\s*(.*)$")
 CAT = re.compile(r"^(\d+)\s+(.+)$")
 
 
+def store_root(root, skill):
+    """如果语料在 skill 目录内，则记录相对路径（便于整个 skill 文件夹搬迁）。"""
+    try:
+        rel = os.path.relpath(root, skill).replace("\\", "/")
+        if not rel.startswith(".."):
+            return rel
+    except ValueError:
+        pass
+    return root
+
+
 def parse_operator(lines):
     """从角色条目抽取 真名/外文代号/简介/基础档案/六维。"""
     out = {}
@@ -148,7 +159,7 @@ def main():
     with open(os.path.join(skill, "data", "chronology.json"), "w", encoding="utf-8") as f:
         json.dump(chrono, f, ensure_ascii=False)
     with open(os.path.join(skill, "terra.json"), "w", encoding="utf-8") as f:
-        json.dump({"root": root, "count": len(items),
+        json.dump({"root": store_root(root, skill), "count": len(items),
                    "chars": sum(i["chars"] for i in items),
                    "events": len(chrono),
                    "built": datetime.datetime.now().isoformat(timespec="seconds")},

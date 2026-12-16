@@ -15,24 +15,27 @@ description: 明日方舟全量资料检索 skill，一次覆盖三类官方文�
 
 **核心用法：不要凭记忆回答方舟问题，先查再答。** 剧情跨十余万字、角色近五百人、设定横跨万年，记忆必错。
 
-## 语料与工具
+## 语料与工具（开箱即用）
 
-三套语料各自放在**任意位置**（脚本按目录名前缀自动发现，也可用 `--root/--op-root/--terra-root` 指定）：
+**三套语料与索引已随 skill 打包，装好即可查询，无需任何额外操作。**
+语料压缩在 `corpora.zip`，首次调用 `ark_lookup.py` 时自动解压到 `corpora/`（skill 目录不可写则落到 `~/.cache/arknights-all-story/`）。首次查询会多花几秒解压，之后直接读本地文件。
 
-- 剧情：`明日方舟剧情文本-更新至<版本名>`（目录名随版本变，按前缀+修改时间挑最新）
-- 档案：`干员档案`
-- 大典：`泰拉大典`
+- 查任意已安装 skill 的位置：`corpora/` 下三个目录
+  - 剧情：`明日方舟剧情文本-更新至<版本名>`
+  - 档案：`干员档案`
+  - 大典：`泰拉大典`
+- 也可用 `--root / --op-root / --terra-root` 指定自己的语料（会覆盖内置语料）。
 
-**新机器安装后需先构建一次索引**（详见 `docs/DATA.md`）：
+**语料更新时**（可选，用你自己的新语料覆盖内置版本）：
 
 ```bash
-python scripts/build_index.py          --root <剧情目录> --skill <本skill目录>
-python scripts/build_operator_index.py --root <档案目录> --skill <本skill目录>
-python scripts/build_terra_index.py    --root <大典目录> --skill <本skill目录>
-python scripts/validate_skill.py       # 自检三套索引是否腐坏
+python scripts/build_index.py          --root <新剧情目录> --skill <本skill目录>
+python scripts/build_operator_index.py --root <新档案目录> --skill <本skill目录>
+python scripts/build_terra_index.py    --root <新大典目录> --skill <本skill目录>
+python scripts/validate_skill.py       # 自检
 ```
 
-构建产物（`corpus.json` / `operators.json` / `terra.json` / `data/*.json` / `references/*.md`）记录语料的绝对路径，之后所有命令直接可用；语料更新后重跑即可。
+构建会把语料路径写进 `corpus.json` / `operators.json` / `terra.json`（skill 内的语料存相对路径，整个文件夹可搬迁）。详见 `docs/DATA.md`。
 
 ## 十三条命令
 
@@ -141,6 +144,8 @@ wikis --cat 组织
 
 ## 语料更新后怎么刷新
 
+内置语料已可用，**一般无需操作**。仅当你想换成更新版本的语料时才需重建：
+
 ```bash
 python scripts/build_index.py            --root "<剧情目录>"   --skill "<skill目录>"
 python scripts/build_operator_index.py   --root "<档案目录>"   --skill "<skill目录>"
@@ -149,6 +154,7 @@ python scripts/validate_skill.py         # 自检三套索引是否腐坏
 ```
 
 三套脚本都会自动发现最新目录（剧情按前缀 `明日方舟剧情文本` + 修改时间挑）；**换版本不用改代码**。
+若新语料放在 `corpora/` 内，构建会记录相对路径，整个 skill 文件夹可直接复制到别的机器。
 
 ## 边界
 

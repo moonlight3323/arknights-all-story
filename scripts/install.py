@@ -94,7 +94,8 @@ def copy_tree(src, dst, exclude_dirs=(), exclude_files=()):
             shutil.copy2(s, d)
 
 
-def install(target_dir, with_data=False):
+def install(target_dir, with_data=True):
+    """默认完整复制（含 data/ 内置索引与 corpora.zip 语料包），装完即用。"""
     dst = os.path.join(target_dir, NAME)
     if os.path.isdir(dst):
         stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
@@ -103,20 +104,18 @@ def install(target_dir, with_data=False):
         print("已备份旧安装 -> %s" % bak)
     os.makedirs(dst, exist_ok=True)
 
-    exclude_dirs = ["__pycache__", ".git", "docs"]
+    # docs/ 必须保留：SKILL.md 引用了 docs/DATA.md
+    # corpora/ 是解压产物，不复制（保留 corpora.zip，首次调用自动解压）
+    exclude_dirs = ["__pycache__", ".git", "corpora"]
     if not with_data:
         exclude_dirs = exclude_dirs + ["data"]
     copy_tree(HERE, dst, exclude_dirs=exclude_dirs,
-              exclude_files=("install.py", "install.ps1", ".gitignore"))
+              exclude_files=("install.py", ".gitignore"))
     if not with_data:
-        # 顶层预构建元信息也不带（内含旧机器的绝对路径）
         for f in ("corpus.json", "operators.json", "terra.json"):
             p = os.path.join(dst, f)
             if os.path.isfile(p):
                 os.remove(p)
-    else:
-        os.makedirs(os.path.join(dst, "data"), exist_ok=True)
-        copy_tree(os.path.join(HERE, "data"), os.path.join(dst, "data"))
 
     n = sum(len(fs) for _, _, fs in os.walk(dst))
     print("已安装到 %s（%d 个文件）" % (dst, n))
@@ -160,9 +159,10 @@ def print_build_help(skill_dir):
 def main():
     ap = argparse.ArgumentParser(description="安装 arknights-all-story skill")
     ap.add_argument("--target", help="dsh / claude / codex / project / 自定义技能根目录")
-    ap.add_argument("--with-data", action="store_true",
-                    help="连同 data/ 预构建索引一起安装（仅限自带数据的分发包）")
-    ap.add_argument("--auto-build", action="store_true", help="安装后自动探测语料并构建索引")
+    ap.add_argument("--minimal", action="store_true",
+                    help="只装代码，不带内置索引与语料（需自行构建；默认是完整开箱即用安装）")
+    ap.add_argument("--auto-build", action="store_true",
+                    help="安装后按本机语料重建索引（更新语料用；默认安装已自带索引与语料）")
     args = ap.parse_args()
 
     target = args.target
@@ -187,18 +187,18 @@ def main():
 
     installed = []
     for d in dirs:
-        dst = install(d, with_data=args.with_data)
-        installed.append(dst)
-        if not args.with_data:
-            print("\n提示：未包含 data/（预构建索引），需在本机构建一次。")
+        installed.append(install(d, with_data=not args.minimal))
+        if args.minimal:
+            print("\n提示：--minimal 模式不带索引与语料，需自行构建：")
+            print_build_help(installed[-1])
 
     if args.auto_build:
-        rc = auto_build(installed[0])
-        sys.exit(rc)
-    else:
-        print("\n下一步（构建索引，把 <目录> 换成你的语料位置）：")
-        print_build_help(installed[0])
-        print("\n或直接重跑安装器加 --auto-build 自动探测语料。")
+        sys.exit(auto_build(installed[0]))
+
+    if not args.minimal:
+        print("\n装好即可用：直接问「塔露拉和拉普兰德什么关系」「霜星哪一章死的」等。")
+        print("内置语料会在首次查询时自动解压（corpora.zip -> corpora/）。")
+        print("没有纳入的额外语料更新时，可重跑本命令加 --auto-build。")
     sys.exit(0)
 
 

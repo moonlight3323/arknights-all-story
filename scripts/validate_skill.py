@@ -1,13 +1,8 @@
 # -*- coding: utf-8 -*-
-"""校验 arknights-all-story skill 的结构、三套索引一致性与查询器可用性。
+"""校验 arknights-all-story skill 的结构、两套索引一致性与查询器可用性。
 
 用法：python validate_skill.py
 语料更新后跑一次，可确认索引没有腐坏。
-
-返回码：
-  0  全部通过
-  1  校验失败（索引腐坏 / 命令异常 / 结构缺件）
-  2  索引尚未构建（全新 clone 的正常状态，按提示跑 build 脚本即可）
 """
 import json
 import os
@@ -19,14 +14,12 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(HERE)
 PY = sys.executable
 
-# 随仓库分发的手写文档（构建不覆盖）
-SHIPPED_REFS = ["05-剧情脉络速览.md"]
-# 由 build 脚本生成的索引
-GENERATED_REFS = [
+REQUIRED_REFS = [
     "01-主线时间线.md",
     "02-活动与支线索引.md",
     "03-角色索引.md",
     "04-全文件清单.md",
+    "05-剧情脉络速览.md",
     "06-干员档案索引.md",
     "07-干员统计速查.md",
     "08-泰拉年表速览.md",
@@ -37,22 +30,12 @@ REQUIRED_SCRIPTS = ["ark_lookup.py", "build_index.py", "build_operator_index.py"
 REQUIRED_DATA = ["data/catalog.json", "data/operators.json", "data/terra.json",
                  "data/chronology.json", "data/lex_story.json", "data/lex_ops.json",
                  "data/lex_terra.json", "corpus.json", "operators.json", "terra.json"]
-BUILD_STEPS = [
-    ("剧情", "build_index.py", "明日方舟剧情文本-更新至<版本>"),
-    ("干员档案", "build_operator_index.py", "干员档案"),
-    ("泰拉大典", "build_terra_index.py", "泰拉大典"),
-]
 NAME_RE = re.compile(r"^[a-z0-9-]{1,64}$")
 
 errors, warnings = [], []
 
 
-def missing_data():
-    """返回缺失的索引文件列表；空列表＝已构建。"""
-    return [d for d in REQUIRED_DATA if not os.path.isfile(os.path.join(SKILL, d))]
-
-
-def check_structure(built):
+def check_structure():
     p = os.path.join(SKILL, "SKILL.md")
     if not os.path.isfile(p):
         errors.append("缺少 SKILL.md")
@@ -75,21 +58,30 @@ def check_structure(built):
         errors.append("description 含尖括号")
     print("name: %s ｜ description %d 字符" % (name, len(desc)))
 
-    # 手写文档必须存在；生成文档只在已构建时才要求存在
-    for r in SHIPPED_REFS:
+    for r in REQUIRED_REFS:
         if not os.path.isfile(os.path.join(SKILL, "references", r)):
-            errors.append("缺少 references/%s（应随仓库分发）" % r)
+            errors.append("缺少 references/%s" % r)
         elif r not in text:
             warnings.append("SKILL.md 未提到 references/%s" % r)
-    for r in GENERATED_REFS:
-        if r not in text:
-            warnings.append("SKILL.md 未提到 references/%s" % r)
-        if built and not os.path.isfile(os.path.join(SKILL, "references", r)):
-            errors.append("缺少 references/%s（构建产物缺失，重跑对应 build 脚本）" % r)
-
     for s in REQUIRED_SCRIPTS:
         if not os.path.isfile(os.path.join(HERE, s)):
             errors.append("缺少 scripts/%s" % s)
+    for d in REQUIRED_DATA:
+        if not os.path.isfile(os.path.join(SKILL, d)):
+            errors.append("缺少 %s（先跑对应的 build 脚本）" % d)
+
+
+def resolve_roots():
+    """用与查询器相同的优先级解析语料目录（内置 > 记录 > 扫描）。"""
+    sys.path.insert(0, HERE)
+    try:
+        import ark_lookup as A
+        return (A.find_root(), A.find_op_root(), A.find_terra_root())
+    except SystemExit:
+        return (None, None, None)
+    except Exception as e:  # noqa: BLE001
+        errors.append("解析语料目录失败：%s" % e)
+        return (None, None, None)
 
 
 def count_txt(root):
@@ -101,18 +93,22 @@ def count_txt(root):
 
 def check_corpus():
     p = os.path.join(SKILL, "corpus.json")
+    ok = True
     if not os.path.isfile(p):
         errors.append("缺少 corpus.json")
         return
     meta = json.load(open(p, encoding="utf-8"))
-    root = meta.get("root", "")
+    sroot, oroot, troot = resolve_roots()
+    root = sroot or meta.get("root", "")
     print("剧情版本: %s ｜ 记录 %d 文件 / %d 字" % (meta.get("version"), meta.get("files", 0), meta.get("chars", 0)))
     if not os.path.isdir(root):
         errors.append("剧情目录不存在：%s（换版本后重跑 build_index.py）" % root)
+        ok = False
     else:
         actual = count_txt(root)
         if actual != meta.get("files"):
             errors.append("剧情索引过期：记 %d，实际 %d" % (meta.get("files"), actual))
+            ok = False
         else:
             print("  剧情文件数一致 ✔ %d" % actual)
     cat = os.path.join(SKILL, "data", "catalog.json")
@@ -128,7 +124,7 @@ def check_corpus():
         errors.append("缺少 operators.json")
         return
     meta = json.load(open(q, encoding="utf-8"))
-    oroot = meta.get("root", "")
+    oroot = oroot or meta.get("root", "")
     print("干员档案: 记录 %d 名 / %d 字" % (meta.get("count", 0), meta.get("chars", 0)))
     if not os.path.isdir(oroot):
         errors.append("干员档案目录不存在：%s" % oroot)
@@ -153,7 +149,7 @@ def check_corpus():
         errors.append("缺少 terra.json")
         return
     meta = json.load(open(t, encoding="utf-8"))
-    troot = meta.get("root", "")
+    troot = troot or meta.get("root", "")
     print("泰拉大典: 记录 %d 条 / %d 事件 / %d 字" % (
         meta.get("count", 0), meta.get("events", 0), meta.get("chars", 0)))
     if not os.path.isdir(troot):
@@ -226,34 +222,8 @@ def check_exact_matching():
         print("  整词匹配回归 ✔ timeline 多利 无维多利亚误命中")
 
 
-def print_not_built(miss):
-    print("\n== 索引尚未构建 ==")
-    print("  缺少 %d 个索引文件（如 %s）。" % (len(miss), miss[0]))
-    print("  本 skill 不附带任何游戏文本，首次使用需先用自己的语料构建一次：\n")
-    for label, script, hint in BUILD_STEPS:
-        print('    python scripts/%s --root "<%s 目录>" --skill "%s"'
-              % (script, hint, SKILL))
-    print("    python scripts/validate_skill.py        # 构建完成后再跑一次\n")
-    print("  语料目录结构与获取方式见 docs/DATA.md；也可用 install.py --auto-build 自动探测。")
-
-
 def main():
-    built = not missing_data()
-    print("== 结构 ==")
-    check_structure(built)
-
-    if not built:
-        print_not_built(missing_data())
-        if errors:
-            print("\n结构校验仍有 %d 项错误：" % len(errors))
-            for e in errors:
-                print("  FAIL: %s" % e)
-            return 1
-        for w in warnings:
-            print("WARN: %s" % w)
-        print("\n结构校验通过 ✔（索引未构建，已跳过语料一致性 / 冒烟 / 整词匹配测试）")
-        return 2
-
+    print("== 结构 ==");          check_structure()
     print("== 语料一致性 ==");     check_corpus()
     print("== 查询器冒烟测试 ==");  check_smoke()
     print("== 整词匹配回归 ==");   check_exact_matching()

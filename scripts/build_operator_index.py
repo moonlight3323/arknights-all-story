@@ -21,6 +21,17 @@ SEC = re.compile(r"^(#{2,3})\s*(.+)$")
 NUM = re.compile(r"^(\d+)\s*星?$")
 
 
+def store_root(root, skill):
+    """如果语料在 skill 目录内，则记录相对路径（便于整个 skill 文件夹搬迁）。"""
+    try:
+        rel = os.path.relpath(root, skill).replace("\\", "/")
+        if not rel.startswith(".."):
+            return rel
+    except ValueError:
+        pass
+    return root
+
+
 def norm_section(title):
     """去掉括号里的解锁条件，用于归并同一段落的不同措辞。"""
     return re.sub(r"（[^）]*）\s*$", "", title).strip()
@@ -179,7 +190,7 @@ def main():
     with open(os.path.join(skill, "data", "operators.json"), "w", encoding="utf-8") as f:
         json.dump(ops, f, ensure_ascii=False)
     with open(os.path.join(skill, "operators.json"), "w", encoding="utf-8") as f:
-        json.dump({"root": root, "count": len(ops),
+        json.dump({"root": store_root(root, skill), "count": len(ops),
                    "chars": sum(o["chars"] for o in ops),
                    "built": datetime.datetime.now().isoformat(timespec="seconds")},
                   f, ensure_ascii=False, indent=1)
